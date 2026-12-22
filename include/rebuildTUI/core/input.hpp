@@ -39,7 +39,8 @@ namespace tui {
         F9 = 28,
         F10 = 29,
         F11 = 30,
-        F12 = 31
+        F12 = 31,
+        RESIZE = 32
     };
 
     /**
@@ -58,9 +59,6 @@ namespace tui {
         static bool key_available();
         static std::pair<Key, char> get_input();
         static bool wait_for_input(int timeout_ms);
-
-    private:
-        static Key parse_escape_sequence();
     };
 
 } // namespace tui
