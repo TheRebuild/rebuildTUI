@@ -28,26 +28,26 @@ int main() {
         SectionBuilder("System Settings").add_item("Dark Mode").add_item("Auto Updates").build(),
         SectionBuilder("Privacy").add_item("Location Tracking").add_item("Diagnostic Data").build()};
 
-    NavigationBuilder()
-        .add_sections(all_sections)
-        .on_exit([](const std::vector<Section>& sections) { save_state(sections); })
-        .on_item_toggled([&all_sections](const size_t section_index, const size_t item_index, const bool selected) {
-            if (section_index < all_sections.size() && item_index < all_sections[section_index].items.size()) {
-                all_sections[section_index].items[item_index].selected = selected;
-            }
-        })
-        // TODO: impl keys_custom_shortcuts (accepts vector<char, string>)
-        .keys_custom_shortcut('s', "Save configuration")
-        .on_custom_command([&all_sections](const char key, const NavigationTUI::NavigationState&) {
-            if (key == 's') {
-                std::cout << "\nSaving configuration...\n";
-                save_state(all_sections);
-                return true;
-            }
-            return false;
-        })
-        .build()
-        ->run();
+    auto tui = NavigationBuilder()
+                   .add_sections(all_sections)
+                   .on_item_toggled([&all_sections](const size_t section_index, const size_t item_index, const bool selected) {
+                       if (section_index < all_sections.size() && item_index < all_sections[section_index].items.size()) {
+                           all_sections[section_index].items[item_index].selected = selected;
+                       }
+                   })
+                   .keys_custom_shortcut('s', "Save configuration")
+                   .on_custom_command([&all_sections](const char key, const NavigationTUI::NavigationState&) {
+                       if (key == 's') {
+                           save_state(all_sections);
+                           return true;
+                       }
+                       return false;
+                   })
+                   .build();
+
+    if (tui->run() == RunResult::Confirmed) {
+        save_state(all_sections);
+    }
 
     return 0;
 }

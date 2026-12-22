@@ -36,8 +36,8 @@ int main() {
 
         auto tui = NavigationBuilder()
                        .text_titles("💻 System Configuration Tool", "⚙️ Select Section: ")
-                       .text_help("Up/Down: Navigate | Enter: Select | Q: Quit",
-                                  "Up/Down: Navigate | Space: Toggle | Enter: Back")
+                       .text_help("Up/Down: Navigate | Enter: Open | i/F10: Confirm | Q: Quit",
+                                  "Up/Down: Navigate | Space/Enter: Toggle | b/Esc: Back")
                        .theme_unicode(true)
                        .theme_prefixes("✅", "❌")
                        .layout_centered()
@@ -59,7 +59,10 @@ int main() {
                        })
                        .build();
 
-        tui->run();
+        const RunResult res = tui->run();
+        if (res == RunResult::Cancelled) {
+            std::cout << "Cancelled.\n";
+        }
         return 0;
 
     } catch (const std::exception& e) {

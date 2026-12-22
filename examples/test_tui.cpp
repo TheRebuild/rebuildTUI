@@ -121,8 +121,8 @@ int main() {
         const auto tui =
             NavigationBuilder()
                 .text_titles("Example Windows Tweaker", "Configure: ")
-                .text_help("Up/Down: Navigate | Enter: Select | 1-9: Quick | Q: Quit",
-                           "Up/Down: Navigate | Space: Toggle | Enter: Back | Q: Quit")
+                .text_help("Up/Down: Navigate | Enter: Open | i/F10: Confirm | 1-9: Quick | Q: Quit",
+                           "Up/Down: Navigate | Space/Enter: Toggle | b/Esc: Back | Q: Quit")
                 .text_messages("No options available in this section.")
                 .text_show_help(true)
                 .text_show_pages(true)
@@ -238,7 +238,10 @@ int main() {
 
                 .build();
 
-        tui->run();
+        const RunResult res = tui->run();
+        if (res == RunResult::Cancelled) {
+            std::cout << "Cancelled.\n";
+        }
 
         return 0;
     } catch (const std::exception& e) {
