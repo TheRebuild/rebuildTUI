@@ -22,6 +22,7 @@ namespace tui {
     UINT TerminalUtils::originalOutputCP = 0;
     UINT TerminalUtils::originalInputCP = 0;
     bool TerminalUtils::winStateSaved = false;
+    bool TerminalUtils::consoleResized = false;
     bool TerminalUtils::is_wt = false;
     ConsoleType TerminalUtils::s_console_type = ConsoleType::LegacyRaster;
 
@@ -564,6 +565,24 @@ namespace tui {
             SetConsoleMode(hInput, ENABLE_PROCESSED_INPUT | ENABLE_WINDOW_INPUT);
         }
         is_wt = (std::getenv("WT_SESSION") != nullptr);
+
+        if (!is_wt && !consoleResized) {
+            const COORD largest = GetLargestConsoleWindowSize(hConsole);
+            const SHORT cur_w = static_cast<SHORT>(csbi.srWindow.Right - csbi.srWindow.Left + 1);
+            const SHORT cur_h = static_cast<SHORT>(csbi.srWindow.Bottom - csbi.srWindow.Top + 1);
+            if (largest.X >= 84 && largest.Y >= 26) {
+                const SHORT target_w = std::max(cur_w, std::min<SHORT>(100, static_cast<SHORT>(largest.X - 2)));
+                const SHORT target_h = std::max(cur_h, std::min<SHORT>(30, static_cast<SHORT>(largest.Y - 2)));
+                if (target_w > cur_w || target_h > cur_h) {
+                    const COORD new_buf = {std::max(csbi.dwSize.X, target_w), std::max(csbi.dwSize.Y, target_h)};
+                    const SMALL_RECT new_win = {0, 0, static_cast<SHORT>(target_w - 1),
+                                                static_cast<SHORT>(target_h - 1)};
+                    if (SetConsoleScreenBufferSize(hConsole, new_buf) && SetConsoleWindowInfo(hConsole, TRUE, &new_win)) {
+                        consoleResized = true;
+                    }
+                }
+            }
+        }
 #else
         if (!termios_saved && tcgetattr(STDIN_FILENO, &original_termios) == 0) {
             termios_saved = true;
@@ -605,6 +624,16 @@ namespace tui {
 #ifdef _WIN32
         if (winStateSaved) {
             if (hConsole != INVALID_HANDLE_VALUE) {
+                if (consoleResized) {
+                    const SMALL_RECT orig_win = {
+                        0, 0,
+                        static_cast<SHORT>(csbi.srWindow.Right - csbi.srWindow.Left),
+                        static_cast<SHORT>(csbi.srWindow.Bottom - csbi.srWindow.Top),
+                    };
+                    SetConsoleWindowInfo(hConsole, TRUE, &orig_win);
+                    SetConsoleScreenBufferSize(hConsole, csbi.dwSize);
+                    consoleResized = false;
+                }
                 SetConsoleTextAttribute(hConsole, originalAttributes);
                 SetConsoleMode(hConsole, originalOutMode);
             }

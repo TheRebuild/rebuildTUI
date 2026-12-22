@@ -288,12 +288,12 @@ namespace tui {
         /**
          * @brief Render section selection screen
          */
-        void render_section_selection(int start_row, int left_padding, int content_width);
+        void render_section_selection(int start_row, int left_padding, int content_width, int max_rows);
 
         /**
          * @brief Render item selection screen
          */
-        void render_item_selection(int start_row, int left_padding, int content_width);
+        void render_item_selection(int start_row, int left_padding, int content_width, int max_rows);
 
         /**
          * @brief Render header with title

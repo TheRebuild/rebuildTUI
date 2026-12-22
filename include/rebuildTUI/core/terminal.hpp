@@ -118,6 +118,7 @@ namespace tui {
         static UINT originalOutputCP;
         static UINT originalInputCP;
         static bool winStateSaved;
+        static bool consoleResized;
         static bool is_wt;
         static ConsoleType s_console_type;
 #else

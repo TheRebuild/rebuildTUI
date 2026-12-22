@@ -22,6 +22,150 @@ namespace tui {
                 pos = nl + 1;
             }
         }
+
+        std::string truncate_visible(std::string_view text, int max_width) {
+            if (max_width <= 0) {
+                return "";
+            }
+            const size_t vis = TerminalUtils::get_visible_string_length(text);
+            if (vis <= static_cast<size_t>(max_width)) {
+                return std::string(text);
+            }
+
+            const bool add_ellipsis = (max_width > 3);
+            const size_t limit = static_cast<size_t>(add_ellipsis ? (max_width - 3) : max_width);
+            std::string out;
+            out.reserve(text.size());
+
+            size_t count = 0;
+            bool in_escape = false;
+            for (size_t i = 0; i < text.size();) {
+                const unsigned char c = static_cast<unsigned char>(text[i]);
+                if (c == '\033') {
+                    in_escape = true;
+                    out.push_back(text[i++]);
+                    continue;
+                }
+                if (in_escape) {
+                    out.push_back(text[i++]);
+                    if (c == 'm') {
+                        in_escape = false;
+                    }
+                    continue;
+                }
+
+                size_t len = 1;
+                if ((c & 0xE0) == 0xC0) len = 2;
+                else if ((c & 0xF0) == 0xE0) len = 3;
+                else if ((c & 0xF8) == 0xF0) len = 4;
+                if (i + len > text.size()) {
+                    break;
+                }
+                if (count >= limit) {
+                    break;
+                }
+                out.append(text.data() + i, len);
+                i += len;
+                ++count;
+            }
+            if (add_ellipsis) {
+                out += "...";
+            }
+            return out;
+        }
+
+        std::vector<std::string> wrap_text(std::string_view text, int max_width, int max_lines) {
+            std::vector<std::string> lines;
+            if (text.empty() || max_width <= 0 || max_lines <= 0) {
+                return lines;
+            }
+
+            bool truncated = false;
+            auto push_line = [&](std::string line) {
+                if (static_cast<int>(lines.size()) < max_lines) {
+                    lines.push_back(std::move(line));
+                } else {
+                    truncated = true;
+                }
+            };
+
+            for_each_line(text, [&](std::string_view para) {
+                if (truncated) {
+                    return;
+                }
+                if (para.empty()) {
+                    push_line("");
+                    return;
+                }
+
+                std::string current;
+                size_t current_vis = 0;
+                size_t i = 0;
+                while (i < para.size()) {
+                    while (i < para.size() && para[i] == ' ') {
+                        ++i;
+                    }
+                    if (i >= para.size()) {
+                        break;
+                    }
+                    size_t start = i;
+                    while (i < para.size() && para[i] != ' ') {
+                        ++i;
+                    }
+                    std::string_view word = para.substr(start, i - start);
+                    size_t word_vis = TerminalUtils::get_visible_string_length(word);
+
+                    if (current.empty()) {
+                        if (static_cast<int>(word_vis) <= max_width) {
+                            current.assign(word.data(), word.size());
+                            current_vis = word_vis;
+                        } else {
+                            push_line(truncate_visible(word, max_width));
+                            if (truncated) {
+                                return;
+                            }
+                        }
+                    } else if (static_cast<int>(current_vis + 1 + word_vis) <= max_width) {
+                        current.push_back(' ');
+                        current.append(word.data(), word.size());
+                        current_vis += 1 + word_vis;
+                    } else {
+                        push_line(std::move(current));
+                        current.clear();
+                        current_vis = 0;
+                        if (truncated) {
+                            return;
+                        }
+                        if (static_cast<int>(word_vis) <= max_width) {
+                            current.assign(word.data(), word.size());
+                            current_vis = word_vis;
+                        } else {
+                            push_line(truncate_visible(word, max_width));
+                            if (truncated) {
+                                return;
+                            }
+                        }
+                    }
+                }
+                if (!current.empty()) {
+                    push_line(std::move(current));
+                }
+            });
+
+            if (truncated && !lines.empty()) {
+                if (max_width > 3) {
+                    std::string base = truncate_visible(lines.back(), max_width - 3);
+                    if (base.size() >= 3 && base.compare(base.size() - 3, 3, "...") == 0) {
+                        lines.back() = std::move(base);
+                    } else {
+                        lines.back() = base + "...";
+                    }
+                } else {
+                    lines.back() = truncate_visible(lines.back(), max_width);
+                }
+            }
+            return lines;
+        }
     } // namespace
 
     int NavigationTUI::get_effective_content_width(const int term_width) const {
@@ -67,32 +211,6 @@ namespace tui {
         framebuffer_.resize(term_width, term_height);
         framebuffer_.clear();
 
-        int content_width = get_effective_content_width(term_width);
-        int left_padding = config_.layout.center_horizontally ? std::max(1, (term_width - content_width) / 2 + 1) : 1;
-
-        const int total_height = get_effective_content_height();
-        int start_row = config_.layout.center_vertically ? std::max(1, (term_height - total_height) / 2 + 1) : 1;
-
-        if (config_.layout.show_borders) {
-            content_width = std::max(10, content_width - 2);
-            left_padding = std::max(1, left_padding - 1);
-            start_row = std::max(1, start_row - 1);
-
-            const int box_height = std::min(term_height - start_row, total_height);
-            draw_border(start_row, left_padding, content_width + 2, std::max(4, box_height));
-
-            left_padding += 1;
-            start_row += 1;
-        }
-
-        start_row += config_.layout.vertical_padding;
-
-        if (current_state_ == NavigationState::MAIN_MENU) {
-            render_section_selection(start_row, left_padding, content_width);
-        } else {
-            render_item_selection(start_row, left_padding, content_width);
-        }
-
         const SelectableItem* current_item = nullptr;
         if (current_state_ == NavigationState::ITEM_SELECTION && current_section_index_ < sections_.size()) {
             const auto& section = sections_[current_section_index_];
@@ -101,14 +219,78 @@ namespace tui {
             }
         }
 
-        render_footer(term_height, left_padding, content_width, current_item);
+        int content_width = get_effective_content_width(term_width);
+        int left_padding = config_.layout.center_horizontally ? std::max(1, (term_width - content_width) / 2 + 1) : 1;
+
+        const int footer_width = std::max(10, term_width - 4);
+        std::string preview_desc;
+        if (current_item) {
+            preview_desc = current_item->description.empty() ? "No description provided" : current_item->description;
+        } else if (current_state_ == NavigationState::MAIN_MENU) {
+            const int per_page = config_.layout.paginate_sections ? config_.layout.sections_per_page
+                                                                  : std::max(1, static_cast<int>(sections_.size()));
+            const size_t global_index =
+                static_cast<size_t>(current_section_page_ * per_page) + current_selection_index_;
+            if (global_index < sections_.size()) {
+                const auto& section = sections_[global_index];
+                preview_desc = section.description.empty() ? "No description provided" : section.description;
+            } else {
+                preview_desc = "No section selected";
+            }
+        } else {
+            preview_desc = config_.text.empty_section_message;
+        }
+        const int desc_rows = static_cast<int>(wrap_text(preview_desc, footer_width, 3).size());
+        int help_rows = 0;
+        if (config_.text.show_help_text) {
+            std::string help_text = (current_state_ == NavigationState::MAIN_MENU) ? config_.text.help_text_sections
+                                                                                   : config_.text.help_text_items;
+            if ((current_state_ == NavigationState::MAIN_MENU && config_.layout.paginate_sections &&
+                 config_.text.show_page_numbers) ||
+                (current_state_ == NavigationState::ITEM_SELECTION && config_.text.show_page_numbers)) {
+                help_text += " | " + get_page_info_string();
+            }
+            help_rows = static_cast<int>(wrap_text(help_text, footer_width, 2).size());
+        }
+        const int footer_reserved = desc_rows + (help_rows > 0 ? help_rows + 1 : 0) + 2;
+        const int avail_height = std::max(4, term_height - footer_reserved);
+
+        const int total_height = get_effective_content_height();
+        const int box_height = std::max(4, std::min(total_height, avail_height));
+        int start_row = config_.layout.center_vertically ? std::max(1, (avail_height - box_height) / 2 + 1) : 1;
+
+        int box_bottom_row = start_row + box_height - 1;
+        if (config_.layout.show_borders) {
+            content_width = std::max(10, content_width - 2);
+            left_padding = std::max(1, left_padding - 1);
+            draw_border(start_row, left_padding, content_width + 2, box_height);
+
+            left_padding += 2;
+            content_width = std::max(6, content_width - 2);
+            start_row += 1;
+            box_bottom_row -= 1;
+        }
+
+        const int vpad = std::min(config_.layout.vertical_padding, std::max(0, (box_bottom_row - start_row - 4) / 2));
+        start_row += vpad;
+        const int max_item_rows = std::max(1, box_bottom_row - (start_row + 3) + 1);
+
+        if (current_state_ == NavigationState::MAIN_MENU) {
+            render_section_selection(start_row, left_padding, content_width, max_item_rows);
+        } else {
+            render_item_selection(start_row, left_padding, content_width, max_item_rows);
+        }
+
+        render_footer(term_height, 3, footer_width, current_item);
         framebuffer_.present();
         needs_redraw_ = false;
     }
 
     void NavigationTUI::render_header(int, const int content_width, const std::string& title) {
-        const std::string centered_title = center_string(title, content_width).content;
-        const std::string separator = center_string(std::string(title.length(), '='), content_width).content;
+        const std::string fit_title = truncate_visible(title, content_width);
+        const std::string centered_title = center_string(fit_title, content_width).content;
+        const std::string separator =
+            center_string(std::string(TerminalUtils::get_visible_string_length(fit_title), '='), content_width).content;
         const CellStyle title_style = FrameBuffer::style_from_color(config_.theme.palette.header_text, config_.theme.use_colors);
         const CellStyle sep_style = FrameBuffer::style_from_color(config_.theme.palette.header_border, config_.theme.use_colors);
         framebuffer_.put_text(0, 0, centered_title, title_style);
@@ -182,19 +364,18 @@ namespace tui {
 #endif
     }
 
-    void NavigationTUI::render_section_selection(const int start_row, const int left_padding, const int content_width) {
+    void NavigationTUI::render_section_selection(const int start_row, const int left_padding, const int content_width,
+                                                 const int max_rows) {
         const CellStyle header_st = FrameBuffer::style_from_color(config_.theme.palette.header_text, config_.theme.use_colors);
         const CellStyle sep_st = FrameBuffer::style_from_color(config_.theme.palette.header_border, config_.theme.use_colors);
         const CellStyle sel_st = FrameBuffer::style_from_color(config_.theme.palette.selected_item, config_.theme.use_colors);
         const CellStyle norm_st = FrameBuffer::style_from_color(config_.theme.palette.section_name, config_.theme.use_colors);
 
-        framebuffer_.put_text(start_row - 1, left_padding - 1,
-                              center_string(config_.text.section_selection_title, content_width).content, header_st);
+        const std::string fit_title = truncate_visible(config_.text.section_selection_title, content_width);
+        framebuffer_.put_text(start_row - 1, left_padding - 1, center_string(fit_title, content_width).content, header_st);
         framebuffer_.put_text(
             start_row, left_padding - 1,
-            center_string(std::string(TerminalUtils::get_visible_string_length(config_.text.section_selection_title), '='),
-                          content_width)
-                .content,
+            center_string(std::string(TerminalUtils::get_visible_string_length(fit_title), '='), content_width).content,
             sep_st);
 
         const int per_page = config_.layout.paginate_sections ? config_.layout.sections_per_page
@@ -202,10 +383,13 @@ namespace tui {
         const int start_index = config_.layout.paginate_sections ? (current_section_page_ * per_page) : 0;
         const int end_index = std::min(start_index + per_page, static_cast<int>(sections_.size()));
         const int items_on_page = end_index - start_index;
-        const int items_start_row = start_row + 2 + config_.layout.vertical_padding;
+        const int items_start_row = start_row + 3;
         if (items_on_page <= 0) {
             framebuffer_.put_text(items_start_row - 1, left_padding - 1,
-                                  center_string(config_.text.empty_section_message, content_width).content, norm_st);
+                                  center_string(truncate_visible(config_.text.empty_section_message, content_width),
+                                                content_width)
+                                      .content,
+                                  norm_st);
             return;
         }
         const size_t highlight_v_w = TerminalUtils::get_visible_string_length(config_.theme.highlighted_prefix);
@@ -215,10 +399,11 @@ namespace tui {
             bool is_selected;
         };
         std::vector<SectionRow> rows;
-        rows.reserve(static_cast<size_t>(std::max(0, items_on_page)));
+        const int visible_count = std::min(items_on_page, std::max(1, max_rows));
+        rows.reserve(static_cast<size_t>(visible_count));
         size_t max_v_width = 0;
 
-        for (int i = 0; i < items_on_page; ++i) {
+        for (int i = 0; i < visible_count; ++i) {
             const size_t global_index = static_cast<size_t>(start_index + i);
             const bool is_selected = (i == static_cast<int>(current_selection_index_));
             std::string display_text = std::to_string(global_index + 1) + ". " + sections_[global_index].name;
@@ -229,9 +414,11 @@ namespace tui {
                         std::to_string(total_count) + ")";
                 }
             }
-            const size_t total_v_w = highlight_v_w + TerminalUtils::get_visible_string_length(display_text);
-            max_v_width = std::max(max_v_width, total_v_w);
-            rows.push_back({std::move(display_text), is_selected});
+            const std::string highlight =
+                is_selected ? config_.theme.highlighted_prefix : std::string(highlight_v_w, ' ');
+            std::string fitted = truncate_visible(highlight + display_text, content_width);
+            max_v_width = std::max(max_v_width, TerminalUtils::get_visible_string_length(fitted));
+            rows.push_back({std::move(fitted), is_selected});
         }
 
         const int block_offset = (config_.layout.center_horizontally && content_width > static_cast<int>(max_v_width))
@@ -242,42 +429,43 @@ namespace tui {
 
         for (size_t i = 0; i < rows.size(); ++i) {
             const auto& row = rows[i];
-            const std::string highlight =
-                row.is_selected ? config_.theme.highlighted_prefix : std::string(highlight_v_w, ' ');
-            const std::string text_to_render = highlight + row.text;
             const int draw_row = items_start_row + static_cast<int>(i);
             const int draw_col = left_padding + block_offset;
 
             if (row.is_selected && use_gradient) {
-                apply_gradient_text(text_to_render, draw_row, draw_col);
+                apply_gradient_text(row.text, draw_row, draw_col);
             } else {
-                framebuffer_.put_text(draw_row - 1, draw_col - 1, text_to_render, row.is_selected ? sel_st : norm_st);
+                framebuffer_.put_text(draw_row - 1, draw_col - 1, row.text, row.is_selected ? sel_st : norm_st);
             }
         }
     }
 
-    void NavigationTUI::render_item_selection(const int start_row, const int left_padding, const int content_width) {
+    void NavigationTUI::render_item_selection(const int start_row, const int left_padding, const int content_width,
+                                              const int max_rows) {
         if (current_section_index_ >= sections_.size()) {
             return;
         }
 
         const auto& section = sections_[current_section_index_];
-        const std::string title = config_.text.item_selection_prefix + section.name;
+        const std::string fit_title = truncate_visible(config_.text.item_selection_prefix + section.name, content_width);
         const CellStyle header_st = FrameBuffer::style_from_color(config_.theme.palette.header_text, config_.theme.use_colors);
         const CellStyle sep_st = FrameBuffer::style_from_color(config_.theme.palette.header_border, config_.theme.use_colors);
         const CellStyle sel_st = FrameBuffer::style_from_color(config_.theme.palette.selected_item, config_.theme.use_colors);
         const CellStyle unsel_st = FrameBuffer::style_from_color(config_.theme.palette.unselected_item, config_.theme.use_colors);
 
-        framebuffer_.put_text(start_row - 1, left_padding - 1, center_string(title, content_width).content, header_st);
+        framebuffer_.put_text(start_row - 1, left_padding - 1, center_string(fit_title, content_width).content, header_st);
         framebuffer_.put_text(
             start_row, left_padding - 1,
-            center_string(std::string(TerminalUtils::get_visible_string_length(title), '='), content_width).content,
+            center_string(std::string(TerminalUtils::get_visible_string_length(fit_title), '='), content_width).content,
             sep_st);
 
-        const int items_start_row = start_row + 2 + config_.layout.vertical_padding;
+        const int items_start_row = start_row + 3;
         if (section.empty()) {
             framebuffer_.put_text(items_start_row - 1, left_padding - 1,
-                                  center_string(config_.text.empty_section_message, content_width).content, unsel_st);
+                                  center_string(truncate_visible(config_.text.empty_section_message, content_width),
+                                                content_width)
+                                      .content,
+                                  unsel_st);
             return;
         }
 
@@ -289,14 +477,15 @@ namespace tui {
         size_t max_v_width = 0;
 
         auto [first, second] = get_current_page_bounds();
-        items.reserve(second - first);
-        for (size_t i = first; i < second; ++i) {
-            const auto* item = section.get_item(i);
+        const size_t visible_count = std::min(second - first, static_cast<size_t>(std::max(1, max_rows)));
+        items.reserve(visible_count);
+        for (size_t idx = 0; idx < visible_count; ++idx) {
+            const auto* item = section.get_item(first + idx);
             if (!item) {
                 continue;
             }
-            const bool is_selected = (i - first) == current_selection_index_;
-            std::string display_text = format_item_with_theme(*item, is_selected);
+            const bool is_selected = idx == current_selection_index_;
+            std::string display_text = truncate_visible(format_item_with_theme(*item, is_selected), content_width);
             max_v_width = std::max(max_v_width, TerminalUtils::get_visible_string_length(display_text));
             items.push_back({std::move(display_text), is_selected});
         }
@@ -341,32 +530,38 @@ namespace tui {
         }
 
         const CellStyle footer_st = FrameBuffer::style_from_color(config_.theme.palette.footer, config_.theme.use_colors);
-
-        auto [desc_content, desc_lines] = center_string(description, content_width);
-        int desc_row = std::max(1, term_height - 4 - (desc_lines - 1));
-        for_each_line(desc_content, [&](std::string_view line) {
-            framebuffer_.put_text(desc_row - 1, left_padding - 1, line);
-            ++desc_row;
-        });
-
-        if (!config_.text.show_help_text) {
-            return;
+        std::vector<std::string> help_lines;
+        if (config_.text.show_help_text) {
+            std::string help_text = (current_state_ == NavigationState::MAIN_MENU) ? config_.text.help_text_sections
+                                                                                   : config_.text.help_text_items;
+            if ((current_state_ == NavigationState::MAIN_MENU && config_.layout.paginate_sections &&
+                 config_.text.show_page_numbers) ||
+                (current_state_ == NavigationState::ITEM_SELECTION && config_.text.show_page_numbers)) {
+                help_text += " | " + get_page_info_string();
+            }
+            help_lines = wrap_text(help_text, content_width, 2);
         }
 
-        std::string help_text = (current_state_ == NavigationState::MAIN_MENU) ? config_.text.help_text_sections
-                                                                               : config_.text.help_text_items;
-        if ((current_state_ == NavigationState::MAIN_MENU && config_.layout.paginate_sections &&
-             config_.text.show_page_numbers) ||
-            (current_state_ == NavigationState::ITEM_SELECTION && config_.text.show_page_numbers)) {
-            help_text += " | " + get_page_info_string();
+        const auto desc_lines = wrap_text(description, content_width, 3);
+
+        int help_top_row = term_height;
+        if (!help_lines.empty()) {
+            help_top_row = std::max(1, term_height - static_cast<int>(help_lines.size()));
+            for (size_t i = 0; i < help_lines.size(); ++i) {
+                const std::string line = center_string(help_lines[i], content_width).content;
+                framebuffer_.put_text(help_top_row - 1 + static_cast<int>(i), left_padding - 1, line, footer_st);
+            }
         }
 
-        auto [help_content, help_lines] = center_string(help_text, content_width);
-        int help_row = std::max(1, term_height - 2 - (help_lines - 1));
-        for_each_line(help_content, [&](std::string_view line) {
-            framebuffer_.put_text(help_row - 1, left_padding - 1, line, footer_st);
-            ++help_row;
-        });
+        if (!desc_lines.empty()) {
+            const int desc_bottom = help_lines.empty() ? (term_height - 1) : std::max(1, help_top_row - 2);
+            int desc_row = std::max(1, desc_bottom - static_cast<int>(desc_lines.size()) + 1);
+            for (const auto& raw_line : desc_lines) {
+                const std::string line = center_string(raw_line, content_width).content;
+                framebuffer_.put_text(desc_row - 1, left_padding - 1, line);
+                ++desc_row;
+            }
+        }
     }
 
     std::string NavigationTUI::format_item_with_theme(const SelectableItem& item, const bool is_selected) const {
