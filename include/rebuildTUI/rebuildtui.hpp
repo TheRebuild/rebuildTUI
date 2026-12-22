@@ -254,6 +254,11 @@ namespace tui {
         RunResult run();
         void exit(RunResult result = RunResult::Cancelled);
 
+        std::optional<std::string> prompt_input(std::string_view prompt, std::string_view initial = "");
+
+        char confirm_dialog(std::string_view title, const std::vector<std::string>& lines,
+                            const std::vector<std::pair<char, std::string>>& choices);
+
         /**
          * @brief Horizontal centering to text
          */

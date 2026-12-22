@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cctype>
 #include <string_view>
 #include "core/framebuffer.hpp"
 #include "core/terminal.hpp"
@@ -411,6 +412,160 @@ namespace tui {
             ++total_lines;
         });
         return {std::move(out), total_lines};
+    }
+
+    std::optional<std::string> NavigationTUI::prompt_input(std::string_view prompt, std::string_view initial) {
+        std::unique_ptr<TerminalManager> local_guard;
+        if (!running_) {
+            local_guard = std::make_unique<TerminalManager>();
+            local_guard->setup_terminal();
+        }
+
+        std::string buffer(initial);
+        bool dirty = true;
+
+        for (;;) {
+            if (dirty) {
+                auto [term_h, term_w] = TerminalManager::get_terminal_size();
+                framebuffer_.resize(term_w, term_h);
+                framebuffer_.clear();
+
+                const int box_w = std::clamp(std::max(static_cast<int>(prompt.size()) + 12, 52), 24, std::max(24, term_w - 2));
+                const int box_h = 6;
+                const int left = std::max(0, (term_w - box_w) / 2);
+                const int top = std::max(0, (term_h - box_h) / 2);
+                const int inner_w = box_w - 4;
+
+                const CellStyle border_st = FrameBuffer::style_from_color(config_.theme.palette.border, config_.theme.use_colors);
+                const CellStyle title_st = FrameBuffer::style_from_color(config_.theme.palette.header_text, config_.theme.use_colors);
+                const CellStyle footer_st = FrameBuffer::style_from_color(config_.theme.palette.footer, config_.theme.use_colors);
+
+                framebuffer_.draw_box(top, left, box_w, box_h, config_.theme.border_style, border_st);
+                framebuffer_.put_text(top + 1, left + 2, prompt.substr(0, static_cast<size_t>(std::max(1, inner_w))), title_st);
+
+                std::string shown = buffer + "_";
+                if (static_cast<int>(shown.size()) > inner_w && inner_w > 0) {
+                    shown = shown.substr(shown.size() - static_cast<size_t>(inner_w));
+                }
+                framebuffer_.put_text(top + 3, left + 2, shown);
+                framebuffer_.put_text(top + 4, left + 2, "Enter: confirm | Esc: cancel", footer_st);
+                framebuffer_.present();
+                dirty = false;
+            }
+
+            if (!TerminalManager::wait_for_input(100)) {
+                continue;
+            }
+            while (auto ev = TerminalManager::get_key_input()) {
+                if (ev->key == Key::RESIZE) {
+                    dirty = true;
+                } else if (ev->key == Key::ENTER) {
+                    needs_redraw_ = true;
+                    return buffer;
+                } else if (ev->key == Key::ESCAPE) {
+                    needs_redraw_ = true;
+                    return std::nullopt;
+                } else if (ev->key == Key::BACKSPACE) {
+                    if (!buffer.empty()) {
+                        buffer.pop_back();
+                        dirty = true;
+                    }
+                } else if (ev->key == Key::SPACE) {
+                    buffer.push_back(' ');
+                    dirty = true;
+                } else if (ev->key == Key::NORMAL && ev->character >= 32 && ev->character <= 126) {
+                    buffer.push_back(ev->character);
+                    dirty = true;
+                }
+            }
+        }
+    }
+
+    char NavigationTUI::confirm_dialog(std::string_view title, const std::vector<std::string>& lines,
+                                       const std::vector<std::pair<char, std::string>>& choices) {
+        std::unique_ptr<TerminalManager> local_guard;
+        if (!running_) {
+            local_guard = std::make_unique<TerminalManager>();
+            local_guard->setup_terminal();
+        }
+
+        std::string choice_bar;
+        for (size_t i = 0; i < choices.size(); ++i) {
+            if (i > 0) {
+                choice_bar += "  ";
+            }
+            choice_bar.push_back('[');
+            choice_bar.push_back(choices[i].first);
+            choice_bar += "] ";
+            choice_bar += choices[i].second;
+        }
+
+        bool dirty = true;
+        for (;;) {
+            if (dirty) {
+                auto [term_h, term_w] = TerminalManager::get_terminal_size();
+                framebuffer_.resize(term_w, term_h);
+                framebuffer_.clear();
+
+                size_t max_w = std::max(TerminalUtils::get_visible_string_length(title),
+                                        TerminalUtils::get_visible_string_length(choice_bar));
+                for (const auto& line : lines) {
+                    max_w = std::max(max_w, TerminalUtils::get_visible_string_length(line));
+                }
+
+                const int box_w = std::clamp(static_cast<int>(max_w) + 6, 36, std::max(36, term_w - 2));
+                const int max_body = std::max(1, term_h - 8);
+                const int shown_lines = std::min(static_cast<int>(lines.size()), max_body);
+                const int box_h = std::min(term_h - 1, shown_lines + 6);
+                const int left = std::max(0, (term_w - box_w) / 2);
+                const int top = std::max(0, (term_h - box_h) / 2);
+                const int inner_w = std::max(1, box_w - 4);
+
+                const CellStyle border_st = FrameBuffer::style_from_color(config_.theme.palette.border, config_.theme.use_colors);
+                const CellStyle title_st = FrameBuffer::style_from_color(config_.theme.palette.header_text, config_.theme.use_colors);
+                const CellStyle choice_st = FrameBuffer::style_from_color(config_.theme.palette.selected_item, config_.theme.use_colors);
+
+                framebuffer_.draw_box(top, left, box_w, box_h, config_.theme.border_style, border_st);
+                framebuffer_.put_text(top + 1, left + 2, title.substr(0, static_cast<size_t>(inner_w)), title_st);
+
+                for (int i = 0; i < shown_lines; ++i) {
+                    std::string_view ln = lines[static_cast<size_t>(i)];
+                    if (static_cast<int>(ln.size()) > inner_w) {
+                        ln = ln.substr(0, static_cast<size_t>(inner_w));
+                    }
+                    framebuffer_.put_text(top + 3 + i, left + 2, ln);
+                }
+
+                framebuffer_.put_text(top + box_h - 2, left + 2,
+                                      std::string_view(choice_bar).substr(0, static_cast<size_t>(inner_w)), choice_st);
+                framebuffer_.present();
+                dirty = false;
+            }
+
+            if (!TerminalManager::wait_for_input(100)) {
+                continue;
+            }
+            while (auto ev = TerminalManager::get_key_input()) {
+                if (ev->key == Key::RESIZE) {
+                    dirty = true;
+                } else if (ev->key == Key::ESCAPE) {
+                    needs_redraw_ = true;
+                    return '\0';
+                } else if (ev->key == Key::ENTER && !choices.empty()) {
+                    needs_redraw_ = true;
+                    return choices.front().first;
+                } else if (ev->key == Key::NORMAL) {
+                    const char pressed = static_cast<char>(std::tolower(static_cast<unsigned char>(ev->character)));
+                    for (const auto& [key_ch, label] : choices) {
+                        (void)label;
+                        if (pressed == static_cast<char>(std::tolower(static_cast<unsigned char>(key_ch)))) {
+                            needs_redraw_ = true;
+                            return key_ch;
+                        }
+                    }
+                }
+            }
+        }
     }
 
 } // namespace tui
