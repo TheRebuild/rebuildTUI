@@ -122,11 +122,15 @@ namespace tui {
     void TerminalUtils::restore_terminal() {
         show_cursor();
         reset_formatting();
-        if (is_vt_supported()) {
+        const bool vt = is_vt_supported();
+        if (vt) {
             std::fputs("\033[?1049l", stdout);
             flush();
         }
         restore_platform_terminal();
+        if (!vt) {
+            clear_screen();
+        }
     }
 
     void TerminalUtils::clear_screen() {
