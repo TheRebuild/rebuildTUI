@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/framebuffer.hpp"
 #include "core/input.hpp"
 #include "core/terminal.hpp"
 #include "theme/colors.hpp"
@@ -138,6 +139,7 @@ namespace tui {
 
         // Terminal management
         std::unique_ptr<TerminalManager> terminal_manager_;
+        FrameBuffer framebuffer_;
 
     public:
         NavigationTUI();
@@ -268,7 +270,7 @@ namespace tui {
         void process_events();
 
         void handle_input(Key key, char character);
-        void draw_border(int top, int left, int width, int height) const;
+        void draw_border(int top, int left, int width, int height);
         void render();
 
         /**
@@ -318,7 +320,7 @@ namespace tui {
         [[nodiscard]] std::string format_item_with_theme(const SelectableItem& item, bool is_selected) const;
         [[nodiscard]] std::string get_page_info_string() const;
 
-        void apply_gradient_text(const std::string& text, int row, int col) const;
+        void apply_gradient_text(const std::string& text, int row, int col);
 
         /**
          * @brief Layout calculation

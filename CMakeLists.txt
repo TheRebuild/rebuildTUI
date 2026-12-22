@@ -28,6 +28,7 @@ option(REBUILDTUI_ENABLE_GRADIENTS "Enable 24-bit RGB gradient text" ${PROJECT_I
 
 set(LIB_SOURCES
     src/core/terminal.cpp
+    src/core/framebuffer.cpp
     src/core/input.cpp
     src/theme/gradient.cpp
     src/theme/colors.cpp
@@ -40,6 +41,7 @@ set(LIB_SOURCES
 set(HEADERS
     include/rebuildTUI/rebuildtui.hpp
     include/rebuildTUI/core/terminal.hpp
+    include/rebuildTUI/core/framebuffer.hpp
     include/rebuildTUI/core/input.hpp
     include/rebuildTUI/ui/section.hpp
     include/rebuildTUI/ui/section_builder.hpp
