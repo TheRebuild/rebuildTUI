@@ -202,6 +202,11 @@ namespace tui {
         const int end_index = std::min(start_index + per_page, static_cast<int>(sections_.size()));
         const int items_on_page = end_index - start_index;
         const int items_start_row = start_row + 2 + config_.layout.vertical_padding;
+        if (items_on_page <= 0) {
+            framebuffer_.put_text(items_start_row - 1, left_padding - 1,
+                                  center_string(config_.text.empty_section_message, content_width).content, norm_st);
+            return;
+        }
         const size_t highlight_v_w = TerminalUtils::get_visible_string_length(config_.theme.highlighted_prefix);
 
         struct SectionRow {

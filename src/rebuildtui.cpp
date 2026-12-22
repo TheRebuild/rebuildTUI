@@ -125,10 +125,11 @@ namespace tui {
 
     void NavigationTUI::refresh_items() { needs_redraw_ = true; }
 
-    void NavigationTUI::run() {
+    RunResult NavigationTUI::run() {
+        run_result_ = RunResult::Cancelled;
         if (sections_.empty()) {
             std::puts("No sections available. Please add sections before running.");
-            return;
+            return run_result_;
         }
 
         initialize();
@@ -156,9 +157,13 @@ namespace tui {
         if (on_exit_) {
             on_exit_(sections_);
         }
+        return run_result_;
     }
 
-    void NavigationTUI::exit() { running_ = false; }
+    void NavigationTUI::exit(RunResult result) {
+        run_result_ = result;
+        running_ = false;
+    }
 
     NavigationTUI::NavigationState NavigationTUI::get_current_state() const { return current_state_; }
 
@@ -247,6 +252,15 @@ namespace tui {
         return selections;
     }
 
+    std::vector<std::string> NavigationTUI::get_selected_keys() const {
+        std::vector<std::string> keys;
+        for (const auto& section : sections_) {
+            auto sec_keys = section.get_selected_keys();
+            keys.insert(keys.end(), std::make_move_iterator(sec_keys.begin()), std::make_move_iterator(sec_keys.end()));
+        }
+        return keys;
+    }
+
     std::vector<std::string> NavigationTUI::get_section_selections(const size_t section_index) const {
         return (section_index < sections_.size()) ? sections_[section_index].get_selected_names()
                                                   : std::vector<std::string>{};
@@ -330,12 +344,20 @@ namespace tui {
     }
 
     void NavigationTUI::clamp_selection() {
-        if (current_state_ == NavigationState::MAIN_MENU && current_section_index_ >= sections_.size()) {
-            current_selection_index_ = !sections_.empty() ? sections_.size() - 1 : 0;
+        if (current_state_ == NavigationState::MAIN_MENU) {
+            const int on_page = get_sections_on_current_page();
+            if (on_page <= 0) {
+                current_selection_index_ = 0;
+            } else if (current_selection_index_ >= static_cast<size_t>(on_page)) {
+                current_selection_index_ = static_cast<size_t>(on_page - 1);
+            }
         } else {
             auto [first, second] = get_current_page_bounds();
-            if (const size_t max_selection = second - first; current_selection_index_ >= max_selection) {
-                current_selection_index_ = max_selection > 0 ? max_selection - 1 : 0;
+            const size_t max_selection = second - first;
+            if (max_selection == 0) {
+                current_selection_index_ = 0;
+            } else if (current_selection_index_ >= max_selection) {
+                current_selection_index_ = max_selection - 1;
             }
         }
     }

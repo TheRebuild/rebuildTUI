@@ -182,6 +182,11 @@ namespace tui {
         return *this;
     }
 
+    NavigationBuilder& NavigationBuilder::keys_confirm(char key) {
+        config_.keys.confirm_key = key;
+        return *this;
+    }
+
     NavigationBuilder& NavigationBuilder::keys_back(char key) {
         config_.keys.back_key = key;
         return *this;

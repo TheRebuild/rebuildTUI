@@ -11,10 +11,11 @@ namespace tui {
      * @brief Represents a single selectable item that can be toggled
      */
     struct SelectableItem {
-        std::string name; ///< Display name of the item
+        std::string name;        ///< Display name of the item
         std::string description; ///< Optional description or tooltip
-        bool selected = false; ///< Whether this item is currently selected
-        int id = 0; ///< Unique identifier for the item
+        std::string key;         ///< Optional stable identifier (e.g. package ID)
+        bool selected = false;   ///< Whether this item is currently selected
+        int id = 0;              ///< Unique identifier for the item
 
         /**
          * @brief Optional user data that can be attached to this item

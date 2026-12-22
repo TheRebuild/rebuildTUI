@@ -12,6 +12,11 @@
 #include <utility>
 
 namespace tui {
+    enum class RunResult {
+        Confirmed,
+        Cancelled
+    };
+
     /**
      * @brief TUI interface prototype
      */
@@ -68,10 +73,8 @@ namespace tui {
             std::string section_selection_title = "Select Section";
             std::string item_selection_prefix = "Section: ";
             std::string empty_section_message = "No items in this section.";
-            std::string help_text_sections = "Enter - select | q - quit | 1-9 - quick select";
-            std::string help_text_items =
-                "Space - toggle | Enter - select | b/Esc - back | "
-                "1-9 - page";
+            std::string help_text_sections = "Enter - open | i/F10 - confirm | q/Esc - quit | 1-9 - quick select";
+            std::string help_text_items = "Space/Enter - toggle | i/F10 - confirm | b/Esc - back | 1-9 - page";
             bool show_help_text = true;    ///< Whether to show help text
             bool show_page_numbers = true; ///< Whether to show page navigation info
             bool show_counters = true;     ///< Whether to show selection counters
@@ -82,6 +85,7 @@ namespace tui {
          */
         struct KeyConfig {
             char quit_key = 'q';
+            char confirm_key = 'i';
             char back_key = 'b';
             char select_all_key = 'a';
             char select_none_key = 'n';
@@ -123,6 +127,7 @@ namespace tui {
         Config config_;
         bool running_;
         bool needs_redraw_;
+        RunResult run_result_ = RunResult::Cancelled;
 
         // previous terminal size
         int previous_width_;
@@ -178,6 +183,8 @@ namespace tui {
          * @brief Get all selections across all sections
          */
         [[nodiscard]] std::map<std::string, std::vector<std::string>> get_all_selections() const;
+
+        [[nodiscard]] std::vector<std::string> get_selected_keys() const;
 
         /**
          * @brief Get selections for a specific section
@@ -244,8 +251,8 @@ namespace tui {
         /*
          * Other methods
          */
-        void run();
-        void exit();
+        RunResult run();
+        void exit(RunResult result = RunResult::Cancelled);
 
         /**
          * @brief Horizontal centering to text
@@ -411,6 +418,7 @@ namespace tui {
         NavigationBuilder& keys_custom_shortcut(char key, const std::string& description);
         NavigationBuilder& keys_custom_shortcuts(const std::vector<std::pair<char, std::string>>& shortcuts);
         NavigationBuilder& keys_quit(char key);
+        NavigationBuilder& keys_confirm(char key);
         NavigationBuilder& keys_back(char key);
         NavigationBuilder& keys_select_all(char key);
         NavigationBuilder& keys_select_none(char key);

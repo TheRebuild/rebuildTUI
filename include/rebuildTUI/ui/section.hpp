@@ -141,6 +141,16 @@ namespace tui {
             return selected;
         }
 
+        [[nodiscard]] std::vector<std::string> get_selected_keys() const {
+            std::vector<std::string> selected;
+            for (const auto& item : items) {
+                if (item.selected) {
+                    selected.push_back(item.key.empty() ? item.name : item.key);
+                }
+            }
+            return selected;
+        }
+
         [[nodiscard]] std::vector<SelectableItem> get_selected_items() const {
             std::vector<SelectableItem> selected;
             for (const auto& item : items) {
