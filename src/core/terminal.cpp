@@ -1,5 +1,5 @@
 #include "core/terminal.hpp"
-#include <fmt/base.h>
+#include <cstdio>
 #include "core/input.hpp"
 
 #include <sstream> // IWYU pragma: keep
@@ -107,7 +107,7 @@ namespace tui {
             return;
         }
 #endif
-        fmt::print("\033[2J\033[H");
+        std::fputs("\033[2J\033[H", stdout);
         flush();
     }
 
@@ -121,7 +121,7 @@ namespace tui {
             return;
         }
 #endif
-        fmt::print("\033[{};{}H", row, col);
+        std::printf("\033[%d;%dH", row, col);
         flush();
     }
 
@@ -137,7 +137,7 @@ namespace tui {
             return;
         }
 #endif
-        fmt::print("\033[?25l");
+        std::fputs("\033[?25l", stdout);
         flush();
     }
 
@@ -153,7 +153,7 @@ namespace tui {
             return;
         }
 #endif
-        fmt::print("\033[?25h");
+        std::fputs("\033[?25h", stdout);
         flush();
     }
 
@@ -242,7 +242,7 @@ namespace tui {
             return;
         }
 #endif
-        fmt::print("\033[{}m", (color == Color::RESET) ? 0 : static_cast<int>(color));
+        std::printf("\033[%dm", (color == Color::RESET) ? 0 : static_cast<int>(color));
         flush();
     }
 
@@ -309,7 +309,7 @@ namespace tui {
             return;
         }
 #endif
-        fmt::print("\033[{}m", (color == extras::AccentColor::RESET) ? 0 : static_cast<int>(color));
+        std::printf("\033[%dm", (color == extras::AccentColor::RESET) ? 0 : static_cast<int>(color));
         flush();
     }
 
@@ -349,7 +349,7 @@ namespace tui {
     }
 
     void TerminalUtils::set_color_rgb(uint8_t r, uint8_t g, uint8_t b) {
-        fmt::print("\033[38;2;{};{};{}m", static_cast<int>(r), static_cast<int>(g), static_cast<int>(b));
+        std::printf("\033[38;2;%d;%d;%dm", static_cast<int>(r), static_cast<int>(g), static_cast<int>(b));
         flush();
     }
 
@@ -385,7 +385,7 @@ namespace tui {
             return;
         }
 #endif
-        fmt::print("\033[{}m", static_cast<int>(style));
+        std::printf("\033[%dm", static_cast<int>(style));
         flush();
     }
 
@@ -398,7 +398,7 @@ namespace tui {
             return;
         }
 #endif
-        fmt::print("\033[0m");
+        std::fputs("\033[0m", stdout);
         flush();
     }
 
@@ -471,7 +471,7 @@ namespace tui {
             return;
         }
 #endif
-        fmt::print("\033[s");
+        std::fputs("\033[s", stdout);
         flush();
     }
 
@@ -484,7 +484,7 @@ namespace tui {
             return;
         }
 #endif
-        fmt::print("\033[u");
+        std::fputs("\033[u", stdout);
         flush();
     }
 
@@ -787,6 +787,7 @@ namespace tui {
             return "";
         }
 
+#ifdef _WIN32
         int size_r = WideCharToMultiByte(CP_OEMCP, 0, wstr.c_str(), static_cast<int>(wstr.size()), NULL, 0, NULL, NULL);
         if (size_r <= 0) {
             return "";
@@ -796,6 +797,14 @@ namespace tui {
         WideCharToMultiByte(CP_OEMCP, 0, wstr.c_str(), static_cast<int>(wstr.size()), buffer.data(), size_r, NULL,
                             NULL);
         return std::string(buffer.begin(), buffer.end());
+#else
+        std::string out;
+        out.reserve(wstr.size());
+        for (wchar_t wc : wstr) {
+            out.push_back((wc >= 0 && wc <= 0x7F) ? static_cast<char>(wc) : '?');
+        }
+        return out;
+#endif
     }
 
     std::string TerminalUtils::strip_ansi(const std::string& str) {
@@ -821,7 +830,7 @@ namespace tui {
     void TerminalUtils::print_safe(const std::string& utf8_str) {
 #ifdef _WIN32
         if (s_console_type == ConsoleType::VT) {
-            fmt::print("{}", utf8_str);
+            std::fwrite(utf8_str.data(), 1, utf8_str.size(), stdout);
             flush();
             return;
         }
@@ -905,7 +914,7 @@ namespace tui {
             i = next_esc;
         }
 #else
-        fmt::print("{}", utf8_str);
+        std::fwrite(utf8_str.data(), 1, utf8_str.size(), stdout);
 #endif
         flush();
     }

@@ -1,5 +1,5 @@
 #include "rebuildtui.hpp"
-#include <fmt/core.h>
+#include <cstdio>
 #include <utility>
 #include "core/terminal.hpp"
 
@@ -127,7 +127,7 @@ namespace tui {
 
     void NavigationTUI::run() {
         if (sections_.empty()) {
-            fmt::println("No sections available. Please add sections before running.");
+            std::puts("No sections available. Please add sections before running.");
             return;
         }
 

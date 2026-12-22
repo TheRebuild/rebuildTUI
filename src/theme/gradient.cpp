@@ -1,10 +1,8 @@
+#include <algorithm>
 #include <theme/colors.hpp>
 #include <theme/gradient.hpp>
 
 namespace tui::extras {
-    ///
-    /// GradientPreset implementation
-    ///
     GradientPreset GradientPreset::NONE() { return GradientPreset(PresetType::NONE); }
     GradientPreset GradientPreset::WARM_TO_COLD() { return GradientPreset(PresetType::WARM_TO_COLD); }
     GradientPreset GradientPreset::RED_TO_GREEN() { return GradientPreset(PresetType::RED_TO_GREEN); }
@@ -15,30 +13,31 @@ namespace tui::extras {
     GradientPreset GradientPreset::FIRE() { return GradientPreset(PresetType::FIRE); }
     GradientPreset GradientPreset::RAINBOW() { return GradientPreset(PresetType::RAINBOW); }
     GradientPreset GradientPreset::CUSTOM(uint8_t r, uint8_t g, uint8_t b) {
-        GradientPreset preset(PresetType::CUSTOM, {{r, g, b}});
-        return preset;
+        return GradientPreset(PresetType::CUSTOM, {{r, g, b}});
     }
     GradientPreset GradientPreset::CUSTOM(const v_styles& colors) {
-        GradientPreset preset(PresetType::CUSTOM, colors);
-        return preset;
+        return GradientPreset(PresetType::CUSTOM, colors);
     }
 
     GradientPreset::PresetType GradientPreset::type() const { return type_; }
-    [[nodiscard]] const v_styles& GradientPreset::custom_colors() const { return custom_colors_; }
+    const v_styles& GradientPreset::custom_colors() const { return custom_colors_; }
 
     bool GradientPreset::operator==(const GradientPreset& other) const {
         return type_ == other.type_ && custom_colors_ == other.custom_colors_;
     }
 
-    ///
-    /// GradientColor implementation
-    ///
+    bool GradientPreset::operator!=(const GradientPreset& other) const { return !(*this == other); }
+
     std::vector<GradientColor> GradientColor::from_preset(const GradientPreset& preset, const int steps) {
-        std::vector<GradientColor> gradient;
-        gradient.reserve(steps);
+        if (steps <= 0) {
+            return {};
+        }
 
+#ifndef REBUILDTUI_ENABLE_GRADIENTS
+        (void)preset;
+        return std::vector<GradientColor>(static_cast<size_t>(steps), GradientColor{255, 255, 255});
+#else
         std::vector<GradientColor> color_points;
-
         switch (preset.type()) {
         case GradientPreset::PresetType::WARM_TO_COLD:
             color_points = {GradientColor{255, 10, 0}, GradientColor{255, 255, 200}, GradientColor{100, 200, 255}};
@@ -56,89 +55,53 @@ namespace tui::extras {
             color_points = {GradientColor{0, 50, 150}, GradientColor{0, 150, 255}, GradientColor{0, 255, 255}};
             break;
         case GradientPreset::PresetType::FOREST:
-            color_points = {
-                GradientColor{0, 100, 0},
-                GradientColor{50, 200, 50},
-                GradientColor{150, 255, 100},
-            };
+            color_points = {GradientColor{0, 100, 0}, GradientColor{50, 200, 50}, GradientColor{150, 255, 100}};
             break;
         case GradientPreset::PresetType::FIRE:
-            color_points = {
-                GradientColor{255, 0, 0},
-                GradientColor{255, 100, 0},
-                GradientColor{255, 255, 0},
-            };
+            color_points = {GradientColor{255, 0, 0}, GradientColor{255, 100, 0}, GradientColor{255, 255, 0}};
             break;
         case GradientPreset::PresetType::RAINBOW:
-            color_points = {
-                GradientColor{255, 0, 0},   // Red
-                GradientColor{255, 255, 0}, // Yellow
-                GradientColor{0, 255, 0},   // Green
-                GradientColor{0, 255, 255}, // Cyan
-                GradientColor{0, 0, 255},   // Blue
-                GradientColor{255, 0, 255}, // Magenta
-                GradientColor{255, 0, 0}    // Red
-            };
+            color_points = {GradientColor{255, 0, 0},   GradientColor{255, 255, 0}, GradientColor{0, 255, 0},
+                            GradientColor{0, 255, 255}, GradientColor{0, 0, 255},   GradientColor{255, 0, 255},
+                            GradientColor{255, 0, 0}};
             break;
         case GradientPreset::PresetType::CUSTOM:
-            {
-                if (const auto& custom_colors = preset.custom_colors(); custom_colors.empty()) {
-                    color_points = {GradientColor{255, 255, 255}};
-                } else {
-                    for (const auto& color : custom_colors) {
-                        auto [r, g, b] = color;
-                        color_points.emplace_back(r, g, b);
-                    }
+            if (preset.custom_colors().empty()) {
+                color_points = {GradientColor{255, 255, 255}};
+            } else {
+                for (const auto& [r, g, b] : preset.custom_colors()) {
+                    color_points.emplace_back(r, g, b);
                 }
-                break;
             }
+            break;
         case GradientPreset::PresetType::NONE:
         default:
-            return std::vector(steps, GradientColor{255, 255, 255});
+            return std::vector<GradientColor>(static_cast<size_t>(steps), GradientColor{255, 255, 255});
         }
 
         const int segments = static_cast<int>(color_points.size()) - 1;
         if (segments <= 0) {
-            for (auto i = 0; i < steps; ++i) {
-                gradient.push_back(color_points.empty() ? GradientColor{} : color_points.front());
-            }
-            return gradient;
+            return std::vector<GradientColor>(static_cast<size_t>(steps), color_points.front());
         }
 
-        const auto segment_steps = static_cast<float>(steps) / static_cast<float>(segments);
+        std::vector<GradientColor> gradient;
+        gradient.reserve(static_cast<size_t>(steps));
 
-        for (auto seg = 0; seg < segments; seg++) {
-            const auto& start = color_points[seg];
-            const auto& end = color_points[seg + 1];
+        for (int i = 0; i < steps; ++i) {
+            const int scaled = (steps > 1) ? (i * segments * 256) / (steps - 1) : 0;
+            const int seg = std::min(scaled / 256, segments - 1);
+            const int t = (seg == segments - 1 && i == steps - 1) ? 256 : (scaled - seg * 256);
 
-            const auto seg_start = static_cast<int>(static_cast<float>(seg) * segment_steps);
-            const auto seg_end = static_cast<int>(static_cast<float>(seg + 1) * segment_steps);
-
-            const int final_seg_end = std::min(seg_end, steps);
-            const int seg_steps = final_seg_end - seg_start;
-
-            for (auto i = 0; i < seg_steps; i++) {
-                const float ratio = (seg_steps > 1) ? static_cast<float>(i) / static_cast<float>(seg_steps - 1) : 0.0f;
-                auto [s_r, s_g, s_b] = start.get_color();
-                auto [e_r, e_g, e_b] = end.get_color();
-                auto r = static_cast<uint8_t>(static_cast<float>(s_r) + ratio * static_cast<float>(e_r - s_r));
-                auto g = static_cast<uint8_t>(static_cast<float>(s_g) + ratio * static_cast<float>(e_g - s_g));
-                auto b = static_cast<uint8_t>(static_cast<float>(s_b) + ratio * static_cast<float>(e_b - s_b));
-                gradient.emplace_back(r, g, b);
-            }
-        }
-
-        if (gradient.size() > static_cast<size_t>(steps)) {
-            gradient.resize(steps);
-        } else if (gradient.size() < static_cast<size_t>(steps)) {
-            do {
-                gradient.push_back(color_points.back());
-            } while (gradient.size() < static_cast<size_t>(steps));
+            auto [s_r, s_g, s_b] = color_points[static_cast<size_t>(seg)].get_color();
+            auto [e_r, e_g, e_b] = color_points[static_cast<size_t>(seg + 1)].get_color();
+            const auto lerp = [t](uint8_t a, uint8_t b) -> uint8_t {
+                return static_cast<uint8_t>(static_cast<int>(a) + ((static_cast<int>(b) - static_cast<int>(a)) * t) / 256);
+            };
+            gradient.emplace_back(lerp(s_r, e_r), lerp(s_g, e_g), lerp(s_b, e_b));
         }
 
         return gradient;
+#endif
     }
 
-    bool GradientPreset::operator!=(const GradientPreset& other) const { return !(*this == other); }
-
-}; // namespace tui::extras
+} // namespace tui::extras

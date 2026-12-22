@@ -193,17 +193,16 @@ namespace tui {
         }
 
         [[nodiscard]] std::string get_display_string() const {
-            return (!description.empty()) ? fmt::format("{} - {}", name, description) : name;
+            return (!description.empty()) ? (name + " - " + description) : name;
         }
 
         [[nodiscard]] std::string get_display_string_with_count() const {
             size_t selected = get_selected_count();
             size_t total = size();
 
-            std::string base =
-                (total > 0) ? fmt::format("{} ({}/{})", get_display_string(), selected, total) : get_display_string();
-
-            return base;
+            return (total > 0)
+                ? (get_display_string() + " (" + std::to_string(selected) + "/" + std::to_string(total) + ")")
+                : get_display_string();
         }
 
         bool remove_item(const size_t index) {

@@ -15,9 +15,9 @@ void save_state(const std::vector<Section>& sections) {
     }
 
     for (const auto& section : sections) {
-        file << fmt::format("[{}]\n", section.name);
+        file << "[" << section.name << "]\n";
         for (const auto& item : section.items) {
-            file << fmt::format("{} = {}\n", item.name, (item.selected ? "true" : "false"));
+            file << item.name << " = " << (item.selected ? "true" : "false") << "\n";
         }
     }
     std::cout << "\nConfiguration saved to config.ini\n";

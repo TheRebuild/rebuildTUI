@@ -1,4 +1,4 @@
-#include <fmt/core.h>
+#include <iostream>
 #include <rebuildTUI/rebuildtui.hpp>
 #include <rebuildTUI/ui/section_builder.hpp>
 
@@ -15,11 +15,11 @@ int main() {
                              .build();
 
     auto color_section =
-        SectionBuilder(fmt::format("Color {}",
-                                   extras::set_style("Scheme", extras::TextMode::BOLD, extras::TextMode::UNDERLINE,
-                                                     extras::TextMode::SLOW_BLINK)))
+        SectionBuilder("Color " +
+                       extras::set_style("Scheme", extras::TextMode::BOLD, extras::TextMode::UNDERLINE,
+                                         extras::TextMode::SLOW_BLINK))
             .add_items(std::vector<std::string>{"Blue", "Green", "Red", "Purple"})
-            .description(fmt::format("{}", extras::set_style("This is a description", extras::TextMode::ITALIC)))
+            .description(extras::set_style("This is a description", extras::TextMode::ITALIC))
             .build();
 
     auto ui_section =
@@ -29,7 +29,7 @@ int main() {
         .add_sections({theme_section, color_section, ui_section})
         .on_item_toggled([](const size_t section_idx, const size_t item_idx, const bool selected) {
             if (section_idx == 0 && item_idx == 0 && selected) {
-                fmt::println("Applying dark theme...");
+                std::cout << "Applying dark theme...\n";
             }
         })
 

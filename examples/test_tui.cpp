@@ -1,4 +1,3 @@
-#include <fmt/core.h>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -29,7 +28,8 @@ std::vector<Section> generate_comprehensive_configuration() {
                     "Block Telemetry",       "Disable Location Tracking", "Clear Web Data", "Disable Microphone Access",
                     "Disable Camera Access", "Enable Firewall",           "Secure DNS",     "VPN Integration"};
                 if (idx < items.size()) {
-                    fmt::println("🔐 Privacy setting '{}' {}", items[idx], (selected ? "ENABLED" : "DISABLED"));
+                    std::cout << "🔐 Privacy setting '" << items[idx] << "' "
+                              << (selected ? "ENABLED" : "DISABLED") << "\n";
                 }
             })
             .build();
@@ -204,9 +204,9 @@ int main() {
                     }
                 })
                 .on_exit([](const std::vector<Section>& secs) {
-                    fmt::println(R"(\n🎉 Configuration Complete!
-==========================
-📊 Final Configuration Summary:)");
+                    std::cout << "\n🎉 Configuration Complete!\n"
+                              << "==========================\n"
+                              << "📊 Final Configuration Summary:\n";
 
                     size_t total_selected = 0;
                     size_t total_sections_with_selections = 0;
@@ -214,27 +214,25 @@ int main() {
                     for (const auto& section : secs) {
                         if (auto selected_items = section.get_selected_names(); !selected_items.empty()) {
                             total_sections_with_selections++;
-                            fmt::println("🔹 {} ({} items):", section.name, selected_items.size());
+                            std::cout << "🔹 " << section.name << " (" << selected_items.size() << " items):\n";
                             for (const auto& item : selected_items) {
-                                fmt::println("\t✅ {}", item);
+                                std::cout << "\t✅ " << item << "\n";
                                 total_selected++;
                             }
-                            fmt::print("\n");
+                            std::cout << "\n";
                         }
                     }
 
                     if (total_selected == 0) {
-                        fmt::println("ℹ️  No options were selected.");
+                        std::cout << "ℹ️  No options were selected.\n";
                     } else {
-                        fmt::println("📈 Statistics:");
-                        fmt::println("\t• Total options selected: {}", total_selected);
-                        fmt::println("\t• Sections configured: {} of {}", total_sections_with_selections, secs.size());
+                        std::cout << "📈 Statistics:\n";
+                        std::cout << "\t• Total options selected: " << total_selected << "\n";
+                        std::cout << "\t• Sections configured: " << total_sections_with_selections << " of "
+                                  << secs.size() << "\n";
                     }
-                    fmt::println("\n🚀 Your system is now configured!");
-
-                    fmt::println("\nPress Enter to exit...");
+                    std::cout << "\n🚀 Your system is now configured!\n\nPress Enter to exit...\n";
                     std::cin.clear();
-                    // std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
                     std::cin.get();
                 })
 

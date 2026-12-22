@@ -1,4 +1,3 @@
-#include <fmt/core.h>
 #include <iostream>
 #include <memory>
 #include <string>
