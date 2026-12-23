@@ -1,10 +1,9 @@
 #include <iostream>
 #include <memory>
-#include <print>
 #include <string>
 #include <vector>
-#include "navigation_tui.hpp"
-#include "section_builder.hpp"
+#include "rebuildtui.hpp"
+#include "ui/section_builder.hpp"
 
 using namespace tui;
 
@@ -29,7 +28,8 @@ std::vector<Section> generate_comprehensive_configuration() {
                     "Block Telemetry",       "Disable Location Tracking", "Clear Web Data", "Disable Microphone Access",
                     "Disable Camera Access", "Enable Firewall",           "Secure DNS",     "VPN Integration"};
                 if (idx < items.size()) {
-                    std::println("🔐 Privacy setting '{}' {}", items[idx], (selected ? "ENABLED" : "DISABLED"));
+                    std::cout << "🔐 Privacy setting '" << items[idx] << "' "
+                              << (selected ? "ENABLED" : "DISABLED") << "\n";
                 }
             })
             .build();
@@ -121,8 +121,8 @@ int main() {
         const auto tui =
             NavigationBuilder()
                 .text_titles("Example Windows Tweaker", "Configure: ")
-                .text_help("Up/Down: Navigate | Enter: Select | 1-9: Quick | Q: Quit",
-                           "Up/Down: Navigate | Space: Toggle | Enter: Back | Q: Quit")
+                .text_help("Up/Down: Navigate | Enter: Open | i/F10: Confirm | 1-9: Quick | Q: Quit",
+                           "Up/Down: Navigate | Space/Enter: Toggle | b/Esc: Back | Q: Quit")
                 .text_messages("No options available in this section.")
                 .text_show_help(true)
                 .text_show_pages(true)
@@ -164,7 +164,7 @@ int main() {
 
                 .add_sections(sections)
 
-                .on_section_selected([](size_t /*index*/, const Section &section) {
+                .on_section_selected([](size_t /*index*/, const Section& section) {
                     std::cout << "📂 Entered section: " << section.name;
                     if (!section.description.empty()) {
                         std::cout << " - " << section.description;
@@ -184,6 +184,7 @@ int main() {
                         std::cout << "🔄 Navigation state: " << state_names[static_cast<int>(old_state)] << " → "
                                   << state_names[static_cast<int>(new_state)] << std::endl;
                     })
+                // TODO: impl keys_custom_shortcuts (accepts vector<char, string>)
                 .on_custom_command([](const char key, NavigationTUI::NavigationState /*state*/) -> bool {
                     switch (key) {
                     case '\n':
@@ -202,45 +203,48 @@ int main() {
                         return false; // Not handled
                     }
                 })
-                .on_exit([](const std::vector<Section> &secs) {
-                    std::println(R"(\n🎉 Configuration Complete!
-==========================
-📊 Final Configuration Summary:)");
+                .on_exit([](const std::vector<Section>& secs) {
+                    std::cout << "\n🎉 Configuration Complete!\n"
+                              << "==========================\n"
+                              << "📊 Final Configuration Summary:\n";
 
                     size_t total_selected = 0;
                     size_t total_sections_with_selections = 0;
 
-                    for (const auto &section : secs) {
+                    for (const auto& section : secs) {
                         if (auto selected_items = section.get_selected_names(); !selected_items.empty()) {
                             total_sections_with_selections++;
-                            std::println("🔹 {} ({} items):", section.name, selected_items.size());
-                            for (const auto &item : selected_items) {
-                                std::println("\t✅ {}", item);
+                            std::cout << "🔹 " << section.name << " (" << selected_items.size() << " items):\n";
+                            for (const auto& item : selected_items) {
+                                std::cout << "\t✅ " << item << "\n";
                                 total_selected++;
                             }
-                            std::println();
+                            std::cout << "\n";
                         }
                     }
 
                     if (total_selected == 0) {
-                        std::println("ℹ️  No options were selected.");
+                        std::cout << "ℹ️  No options were selected.\n";
                     } else {
-                        std::println("📈 Statistics:");
-                        std::println("\t• Total options selected: {}", total_selected);
-                        std::println("\t• Sections configured: {} of {}", total_sections_with_selections, secs.size());
+                        std::cout << "📈 Statistics:\n";
+                        std::cout << "\t• Total options selected: " << total_selected << "\n";
+                        std::cout << "\t• Sections configured: " << total_sections_with_selections << " of "
+                                  << secs.size() << "\n";
                     }
-                    std::println("\n🚀 Your system is now configured!");
-
-                    std::println("\nPress Enter to exit...");
+                    std::cout << "\n🚀 Your system is now configured!\n\nPress Enter to exit...\n";
+                    std::cin.clear();
                     std::cin.get();
                 })
 
                 .build();
 
-        tui->run();
+        const RunResult res = tui->run();
+        if (res == RunResult::Cancelled) {
+            std::cout << "Cancelled.\n";
+        }
 
         return 0;
-    } catch (const std::exception &e) {
+    } catch (const std::exception& e) {
         std::cerr << "❌ Error: " << e.what() << std::endl;
         return 1;
     } catch (...) {

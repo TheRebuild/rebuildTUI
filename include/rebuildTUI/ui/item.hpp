@@ -1,7 +1,6 @@
 #pragma once
 
 #include <any>
-#include <format>
 #include <functional>
 #include <string>
 #include <utility>
@@ -12,10 +11,11 @@ namespace tui {
      * @brief Represents a single selectable item that can be toggled
      */
     struct SelectableItem {
-        std::string name; ///< Display name of the item
+        std::string name;        ///< Display name of the item
         std::string description; ///< Optional description or tooltip
-        bool selected = false; ///< Whether this item is currently selected
-        int id = 0; ///< Unique identifier for the item
+        std::string key;         ///< Optional stable identifier (e.g. package ID)
+        bool selected = false;   ///< Whether this item is currently selected
+        int id = 0;              ///< Unique identifier for the item
 
         /**
          * @brief Optional user data that can be attached to this item
@@ -72,7 +72,7 @@ namespace tui {
         [[nodiscard]] std::string get_display_string(const char selected_char = '*',
                                                      const char unselected_char = ' ') const {
             char indicator = selected ? selected_char : unselected_char;
-            return std::format("{} {}", std::string(1, indicator), name);
+            return std::string(1, indicator) + " " + name;
         }
 
         [[nodiscard]] std::string get_display_string(const std::string &selected_prefix,
@@ -82,7 +82,7 @@ namespace tui {
         }
 
         [[nodiscard]] std::string get_full_description() const {
-            return (!description.empty()) ? std::format("{} - {}", name, description) : name;
+            return (!description.empty()) ? (name + " - " + description) : name;
         }
 
         [[nodiscard]] bool has_user_data() const { return user_data.has_value(); }
